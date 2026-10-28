@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+.vs/
+artifacts/
+*.user
+*.age
+*.pem
+*.key
+*.pub
+connection*.json
+settings.json
+state.json
+logs/
+backups/
+TestResults/

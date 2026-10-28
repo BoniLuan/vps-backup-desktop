@@ -1,0 +1,67 @@
+<Window x:Class="BackupDesk.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BackupDesk" Width="1120" Height="780" MinWidth="900" MinHeight="640" Background="#F3F5F9" FontFamily="Segoe UI" Foreground="#17233B" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <Style TargetType="Button"><Setter Property="Padding" Value="16,9"/><Setter Property="Margin" Value="0,0,8,8"/><Setter Property="Background" Value="#FFFFFF"/><Setter Property="Foreground" Value="#17233B"/><Setter Property="BorderBrush" Value="#D6DDE9"/><Setter Property="Cursor" Value="Hand"/></Style>
+    <Style TargetType="TextBox"><Setter Property="Padding" Value="10"/><Setter Property="Margin" Value="0,4,0,12"/><Setter Property="BorderBrush" Value="#D6DDE9"/></Style>
+    <Style TargetType="TabItem"><Setter Property="Padding" Value="18,12"/><Setter Property="FontSize" Value="14"/></Style>
+    <Style TargetType="DataGrid"><Setter Property="AutoGenerateColumns" Value="False"/><Setter Property="IsReadOnly" Value="True"/><Setter Property="CanUserAddRows" Value="False"/><Setter Property="Background" Value="White"/><Setter Property="GridLinesVisibility" Value="Horizontal"/><Setter Property="HeadersVisibility" Value="Column"/><Setter Property="RowHeight" Value="38"/><Setter Property="BorderBrush" Value="#D6DDE9"/></Style>
+  </Window.Resources>
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="104"/><RowDefinition Height="*"/><RowDefinition Height="38"/></Grid.RowDefinitions>
+    <Border Background="#12223D" Padding="30,20">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left"><TextBlock Text="BACKUPDESK" FontWeight="Bold" FontSize="25" Foreground="White"/><TextBlock Text="Your server backups. On your own disk." Margin="0,7,0,0" Foreground="#BBCBE3" FontSize="13"/></StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button Content="Open backup folder" Click="OpenBackups"/><Button Content="Download now" Click="DownloadNow" Background="#64E3C1" BorderBrush="#64E3C1" FontWeight="SemiBold"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <TabControl Grid.Row="1" Margin="24,20" Background="Transparent" BorderThickness="0" x:Name="Tabs">
+      <TabItem Header="Overview">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="8,22">
+          <TextBlock Text="Your backup overview" FontSize="26" FontWeight="SemiBold"/>
+          <TextBlock Text="Encrypted copies stay here even when the server rotates its history." Margin="0,7,0,20" Foreground="#65738A"/>
+          <UniformGrid Columns="3" Margin="0,0,0,20">
+            <Border Background="White" Padding="20" Margin="0,0,12,0" CornerRadius="10"><StackPanel><TextBlock Text="NEWEST ON SERVER" Foreground="#65738A" FontSize="11"/><TextBlock x:Name="RemoteDate" FontSize="19" Margin="0,10,0,6" Text="Not checked"/><TextBlock x:Name="Freshness" Foreground="#65738A" Text="Connect to check freshness"/></StackPanel></Border>
+            <Border Background="White" Padding="20" Margin="0,0,12,0" CornerRadius="10"><StackPanel><TextBlock Text="NEWEST LOCAL COPY" Foreground="#65738A" FontSize="11"/><TextBlock x:Name="LocalDate" FontSize="19" Margin="0,10,0,6" Text="No downloads yet"/><TextBlock x:Name="LocalCount" Foreground="#65738A" Text="0 completed batches"/></StackPanel></Border>
+            <Border Background="White" Padding="20" CornerRadius="10"><StackPanel><TextBlock Text="LOCAL STORAGE" Foreground="#65738A" FontSize="11"/><TextBlock x:Name="Storage" FontSize="24" Margin="0,10,0,6" Text="0 MB"/><TextBlock Text="Keep everything · no automatic deletion" Foreground="#65738A" TextWrapping="Wrap"/></StackPanel></Border>
+          </UniformGrid>
+          <Border Background="White" Padding="20" CornerRadius="10"><StackPanel><TextBlock Text="Current activity" FontSize="17" FontWeight="SemiBold"/><TextBlock x:Name="Activity" Text="Set up your connection to get started." Margin="0,12,0,8" TextWrapping="Wrap"/><ProgressBar x:Name="OverviewProgress" Height="7" Maximum="100" Foreground="#19AC8A"/><TextBlock x:Name="LastSuccess" Foreground="#65738A" Margin="0,12,0,0"/></StackPanel></Border>
+          <TextBlock Text="PROJECT COVERAGE" FontSize="11" Foreground="#65738A" Margin="0,24,0,12"/>
+          <WrapPanel x:Name="ProjectCards"/>
+          <TextBlock Text="Checksum verification confirms downloaded file integrity. It does not test restoration." Margin="0,20,0,0" Foreground="#65738A" TextWrapping="Wrap"/>
+        </StackPanel></ScrollViewer>
+      </TabItem>
+      <TabItem Header="Downloads">
+        <StackPanel Margin="8,22"><TextBlock Text="Download activity" FontSize="26" FontWeight="SemiBold"/><TextBlock x:Name="TransferStatus" Margin="0,18,0,10" TextWrapping="Wrap"/><ProgressBar x:Name="TransferProgress" Height="12" Maximum="100" Foreground="#19AC8A"/><TextBlock x:Name="TransferDetail" Margin="0,12,0,18" TextWrapping="Wrap"/><WrapPanel><Button Content="Download / resume" Click="DownloadNow"/><Button Content="Cancel active download" Click="CancelDownload"/></WrapPanel><TextBlock Text="Interrupted files remain in a temporary batch. The next run resumes them and verifies every file before completing the batch." TextWrapping="Wrap" Foreground="#65738A" Margin="0,20,0,0"/></StackPanel>
+      </TabItem>
+      <TabItem Header="History">
+        <Grid Margin="8,22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><TextBlock Text="Local backup history" FontSize="26" FontWeight="SemiBold" Margin="0,0,0,20"/><DataGrid x:Name="HistoryGrid" Grid.Row="1"><DataGrid.Columns><DataGridTextColumn Header="Batch (UTC)" Binding="{Binding Id}" Width="160"/><DataGridTextColumn Header="Projects" Binding="{Binding Projects}" Width="*"/><DataGridTextColumn Header="Coverage" Binding="{Binding Coverage}" Width="160"/><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="270"/></DataGrid.Columns></DataGrid></Grid>
+      </TabItem>
+      <TabItem Header="Settings">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="8,22">
+          <TextBlock Text="Connection &amp; preferences" FontSize="26" FontWeight="SemiBold"/>
+          <TextBlock Text="1. Keep the application in a stable local folder" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,10"/>
+          <Button Content="Install for this Windows user" HorizontalAlignment="Left" Click="InstallApp"/>
+          <TextBlock Text="Copies the release into your local application directory. No administrator rights are needed." Foreground="#65738A" TextWrapping="Wrap"/>
+          <TextBlock Text="2. Import the server connection profile" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,10"/>
+          <WrapPanel><Button Content="Import profile JSON" Click="ImportProfile"/><Button Content="Test connection" Click="TestConnection"/></WrapPanel>
+          <TextBlock x:Name="ConnectionDescription" Text="No connection configured" TextWrapping="Wrap" Foreground="#65738A"/>
+          <TextBlock Text="3. Register this PC's public key on your server" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,8"/>
+          <TextBlock Text="The private key stays on this PC, protected for your Windows account. Register only the public key below through your administrator terminal." TextWrapping="Wrap" Foreground="#65738A"/>
+          <TextBox x:Name="PublicKeyBox" IsReadOnly="True" TextWrapping="Wrap" Height="90" VerticalScrollBarVisibility="Auto"/>
+          <WrapPanel><Button Content="Copy public key" Click="CopyPublicKey"/><Button Content="Save public key file" Click="SavePublicKey"/></WrapPanel>
+          <TextBlock Text="4. Choose where to keep encrypted backups" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,8"/>
+          <TextBox x:Name="DestinationBox"/><Button Content="Browse folder" HorizontalAlignment="Left" Click="BrowseFolder"/>
+          <CheckBox x:Name="AutomaticBox" Content="Download automatically after sign-in and daily at 10:00" Margin="0,12,0,12"/>
+          <TextBlock Text="Runs once per successful local day. Network failures retry every 15 minutes, up to three times. Manual downloads are always available." Foreground="#65738A" TextWrapping="Wrap"/>
+          <Button Content="Save settings &amp; scheduling" HorizontalAlignment="Left" Margin="0,16,0,8" Click="SaveSettings"/>
+        </StackPanel></ScrollViewer>
+      </TabItem>
+      <TabItem Header="Logs">
+        <Grid Margin="8,22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><WrapPanel><Button Content="Refresh" Click="RefreshLogs"/><Button Content="Open log folder" Click="OpenLogs"/><Button Content="Export diagnostics" Click="ExportLogs"/></WrapPanel><TextBox Grid.Row="1" x:Name="LogsBox" IsReadOnly="True" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/></Grid>
+      </TabItem>
+    </TabControl>
+    <Border Grid.Row="2" Background="#E8EDF5" Padding="30,9"><TextBlock Text="PRIVATE BY DESIGN   ·   Encrypted transfers   ·   Read-only server access   ·   Your disk, your history" Foreground="#53647D" FontSize="11"/></Border>
+  </Grid>
+</Window>
