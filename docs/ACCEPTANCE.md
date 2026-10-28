@@ -19,5 +19,13 @@ DPAPI, task registration or end-user sign-in behaviour.
    several days and verify catch-up without losing older local backups.
 8. Disable automation and verify the task is removed. Verify diagnostic exports contain
    neither private keys nor the connection profile.
+9. After a successful sync, choose an empty destination and confirm an automatic run
+   populates it the same day. The old folder's success date must not skip this run.
+10. Using a disposable local backup folder, damage an older artifact and make a newer
+    batch available. The newer batch must download while the run reports the damaged
+    batch. The damaged copy must remain untouched.
+11. With automation disabled, save a copy of the encrypted identity and simulate a
+    damaged identity file. The dashboard must still open. Confirm repair preserves
+    the damaged bytes and requires registering a new public key before connecting.
 
 Keep restoration/decryption and cross-application point-in-time recovery out of v1.

@@ -14,7 +14,13 @@ public static class Program
         if (args.Contains("--sync")) return RunSync(args.Contains("--automatic")).GetAwaiter().GetResult();
         var app = new Application();
         app.DispatcherUnhandledException += (_, e) => { Local.Log("ui_error", new { type = e.Exception.GetType().Name }); MessageBox.Show(Local.SafeError(e.Exception), "BackupDesk"); e.Handled = true; };
-        app.Run(new MainWindow());
+        try { app.Run(new MainWindow()); }
+        catch (Exception error)
+        {
+            Local.Log("startup_failed", new { errorType = error.GetType().Name });
+            MessageBox.Show(Local.SafeError(error), "BackupDesk could not start");
+            return 1;
+        }
         return 0;
     }
     public static Task<int> RunSync(bool automatic)
@@ -31,21 +37,24 @@ public static class Program
     {
         using var cancel = new CancellationTokenSource();
         var listener = ListenForCancel(cancel);
+        string? scope = null;
+        void Report(ProgressState value) => Local.Progress(value with { Scope = scope });
         try
         {
             var settings = Local.Settings();
-            if (automatic && !DailyGate.ShouldRun(settings.Automatic, Local.State(), DateTime.Now)) return 0;
+            scope = SyncIdentity.For(settings);
+            if (automatic && !DailyGate.ShouldRun(settings, Local.State(), DateTime.Now)) return 0;
             if (settings.Connection is null) throw new UserActionException("Import a connection profile first.");
             settings.Connection.Validate();
-            Local.Progress(new("Connecting")); Local.Log("sync_started", new { automatic });
+            Report(new("Connecting")); Local.Log("sync_started", new { automatic });
             var key = Local.ReadKey();
             try
             {
                 using var remote = new SftpRemote(settings.Connection, key);
-                var engine = new DownloadEngine(remote, Local.Progress, Local.Log);
-                var state = await engine.SyncAsync(settings.Connection.RemotePath, settings.Destination, cancel.Token);
+                var engine = new DownloadEngine(remote, Report, Local.Log);
+                var state = (await engine.SyncAsync(settings.Connection.RemotePath, settings.Destination, cancel.Token)) with { Scope = SyncIdentity.For(settings) };
                 Format.AtomicWrite(Local.StatePath, state);
-                Local.Progress(new("All available backups verified"));
+                Report(new("All available backups verified"));
                 Local.Log("sync_completed", new { newestRemoteUtc = state.NewestRemoteUtc });
                 return 0;
             }
@@ -54,7 +63,7 @@ public static class Program
         catch (Exception error)
         {
             var message = Local.SafeError(error);
-            Local.Progress(new(message));
+            Report(new(message));
             Local.Log(error is OperationCanceledException ? "sync_cancelled" : "sync_failed", new { errorType = error.GetType().Name, message });
             return error is OperationCanceledException ? 2 : 1;
         }

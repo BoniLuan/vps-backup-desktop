@@ -21,13 +21,26 @@ public static class Local
     public static string KeyPath => Path.Combine(Root, "identity.dpapi");
     public static string PipeName => "BackupDesk-" + WindowsIdentity.GetCurrent().User!.Value.Replace('-', '_');
     public static AppSettings Settings() => File.Exists(SettingsPath) ? Format.Read<AppSettings>(SettingsPath) : new();
-    public static SyncState State() => File.Exists(StatePath) ? Format.Read<SyncState>(StatePath) : new();
+    public static SyncState State()
+    {
+        if (!File.Exists(StatePath)) return new();
+        var state = Format.Read<SyncState>(StatePath);
+        return state.Scope == SyncIdentity.For(Settings()) ? state : new();
+    }
     public static void Save(AppSettings settings) => Format.AtomicWrite(SettingsPath, settings);
     public static void Progress(ProgressState value) => Format.AtomicWrite(ProgressPath, value with { UpdatedUtc = DateTimeOffset.UtcNow });
+    public static ProgressState? CurrentProgress()
+    {
+        if (!File.Exists(ProgressPath)) return null;
+        var progress = Format.Read<ProgressState>(ProgressPath);
+        return progress.Scope == SyncIdentity.For(Settings()) ? progress : null;
+    }
     public static string SafeError(Exception error) => error switch
     {
         OperationCanceledException => "Download cancelled. Partial files can resume next time.",
         UserActionException => error.Message,
+        BatchSyncException => error.Message,
+        CryptographicException => "The saved SSH identity cannot be decrypted. Open Settings to repair it, then register the new public key on the server.",
         Renci.SshNet.Common.SshAuthenticationException => "SSH authentication failed. Register this PC's public key on the server.",
         Renci.SshNet.Common.SshConnectionException => "SSH connection failed. Check the network and trusted server fingerprint.",
         Renci.SshNet.Common.SftpPathNotFoundException => "A remote backup was rotated or is unavailable. Refresh and retry.",
@@ -62,7 +75,12 @@ public static class Local
         {
             using var rsa = RSA.Create(3072);
             var pem = Encoding.UTF8.GetBytes(rsa.ExportRSAPrivateKeyPem());
-            try { File.WriteAllBytes(KeyPath, ProtectedData.Protect(pem, null, DataProtectionScope.CurrentUser)); }
+            byte[]? protectedKey = null;
+            try
+            {
+                protectedKey = ProtectedData.Protect(pem, null, DataProtectionScope.CurrentUser);
+                Format.AtomicWriteFile(KeyPath, stream => stream.Write(protectedKey), overwrite: false);
+            }
             finally { CryptographicOperations.ZeroMemory(pem); }
         }
         var key = ReadKey();
@@ -84,6 +102,17 @@ public static class Local
         finally { mutex.ReleaseMutex(); }
     }
     public static byte[] ReadKey() => ProtectedData.Unprotect(File.ReadAllBytes(KeyPath), null, DataProtectionScope.CurrentUser);
+    public static string RepairIdentity()
+    {
+        using var mutex = new Mutex(false, "Local\\" + PipeName + "-identity");
+        try { mutex.WaitOne(); } catch (AbandonedMutexException) { }
+        try
+        {
+            if (File.Exists(KeyPath)) File.Move(KeyPath, KeyPath + ".preserved-" + Guid.NewGuid().ToString("N"));
+            return PublicKey();
+        }
+        finally { mutex.ReleaseMutex(); }
+    }
     public static void OpenFolder(string path) { Directory.CreateDirectory(path); Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false }); }
 }
 

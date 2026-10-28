@@ -16,10 +16,17 @@ public static partial class Format
         return Convert.ToHexStringLower(SHA256.HashData(file));
     }
     public static void AtomicWrite<T>(string path, T value)
+        => AtomicWriteFile(path, stream => JsonSerializer.Serialize(stream, value, Json));
+    public static void AtomicWriteFile(string path, Action<Stream> write, bool overwrite = true)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { File.WriteAllText(temp, JsonSerializer.Serialize(value, Json)); File.Move(temp, path, true); }
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            { write(stream); stream.Flush(true); }
+            File.Move(temp, path, overwrite);
+        }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
     public static T Read<T>(string path)
@@ -74,13 +81,29 @@ public sealed record ConnectionProfile(int SchemaVersion, string Host, int Port,
     }
 }
 public sealed record AppSettings(ConnectionProfile? Connection = null, string Destination = "", bool Automatic = false);
-public sealed record SyncState(DateTimeOffset? LastSuccessUtc = null, string? LastSuccessLocalDate = null, DateTimeOffset? NewestRemoteUtc = null);
+public sealed record SyncState(DateTimeOffset? LastSuccessUtc = null, string? LastSuccessLocalDate = null, DateTimeOffset? NewestRemoteUtc = null, string? Scope = null);
+public static class SyncIdentity
+{
+    public static string For(AppSettings settings)
+    {
+        var c = settings.Connection;
+        var destination = string.IsNullOrWhiteSpace(settings.Destination) ? "" : Path.TrimEndingDirectorySeparator(Path.GetFullPath(settings.Destination));
+        if (OperatingSystem.IsWindows()) destination = destination.ToUpperInvariant();
+        var values = new object?[] { c?.Host.ToLowerInvariant(), c?.Port, c?.Username, c?.RemotePath, c?.HostKeySha256, destination };
+        return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(values)));
+    }
+}
 public static class DailyGate
 {
-    public static bool ShouldRun(bool automaticEnabled, SyncState state, DateTime localNow) => automaticEnabled
-        && state.LastSuccessLocalDate != localNow.ToString("yyyy-MM-dd");
+    public static bool ShouldRun(AppSettings settings, SyncState state, DateTime localNow) => settings.Automatic
+        && (state.Scope != SyncIdentity.For(settings) || state.LastSuccessLocalDate != localNow.ToString("yyyy-MM-dd"));
+}
+public sealed record BatchFailure(string BatchId, string Reason);
+public sealed class BatchSyncException(IReadOnlyList<BatchFailure> failures) : IOException($"{failures.Count} batch(es) failed verification or download. Other available batches were still processed. See diagnostic logs.")
+{
+    public IReadOnlyList<BatchFailure> Failures { get; } = failures;
 }
 public sealed record ProgressState(string Status, string? Batch = null, string? File = null, long Bytes = 0, long Total = 0, double BytesPerSecond = 0,
-    int CompletedBatches = 0, int TotalBatches = 0, DateTimeOffset? UpdatedUtc = null);
+    int CompletedBatches = 0, int TotalBatches = 0, DateTimeOffset? UpdatedUtc = null, string? Scope = null);
 public sealed record RemoteItem(string Name, long Size, bool IsDirectory, bool IsLink);
 public sealed record LocalBatch(string Id, string Coverage, long Size, DateTimeOffset CapturedUtc, string Projects, string Status);

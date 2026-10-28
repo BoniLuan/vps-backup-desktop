@@ -36,10 +36,18 @@ downloads always run. The app exits when a background job finishes. Open the das
 at any time to see progress or cancel it.
 
 No local backups are deleted automatically. Diagnostic logs rotate after 30 days.
+If an older batch is damaged, the app preserves it, logs the failure and continues
+downloading newer batches. The overall run stays unsuccessful so automatic retries
+remain eligible. Success dates are scoped to the connection and destination;
+changing either requires a new successful run.
 Disabling automation removes the named `BackupDesk Daily Download` task.
 Settings, DPAPI identity, progress and logs live under `%LOCALAPPDATA%\BackupDesk`;
 encrypted batches live in the folder you choose. Keep the installed app in its stable
 directory. Re-enroll a new SSH identity if you replace your Windows account or PC.
+Identity creation uses a flushed temporary file and atomic publication. If an old
+identity becomes unreadable, Settings remains available: **Repair SSH identity**
+preserves the old encrypted file and creates a replacement after confirmation.
+Register the replacement public key on the VPS; backup files are unchanged.
 
 ## Backup meaning and limits
 

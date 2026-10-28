@@ -24,13 +24,19 @@ static async Task Throws<T>(Func<Task> action) where T : Exception
     throw new Exception("Expected " + typeof(T).Name);
 }
 
-await Test("daily gate skips only successful local dates and retries failures", () =>
+await Test("daily gate scopes success to the connection and destination", () =>
 {
     var day = new DateTime(2026, 10, 28, 9, 0, 0);
-    Assert(DailyGate.ShouldRun(true, new(), day));
-    Assert(!DailyGate.ShouldRun(false, new(), day));
-    Assert(!DailyGate.ShouldRun(true, new(LastSuccessLocalDate: "2026-10-28"), day));
-    Assert(DailyGate.ShouldRun(true, new(LastSuccessLocalDate: "2026-10-27"), day));
+    var profile = new ConnectionProfile(1, "example.invalid", 2277, "reader", "/backups", "SHA256:example");
+    var settings = new AppSettings(profile, Path.Combine(Path.GetTempPath(), "first"), true);
+    var state = new SyncState(LastSuccessLocalDate: "2026-10-28", Scope: SyncIdentity.For(settings));
+    Assert(DailyGate.ShouldRun(settings, new(), day));
+    Assert(!DailyGate.ShouldRun(settings with { Automatic = false }, new(), day));
+    Assert(!DailyGate.ShouldRun(settings, state, day));
+    Assert(DailyGate.ShouldRun(settings, state with { LastSuccessLocalDate = "2026-10-27" }, day));
+    Assert(DailyGate.ShouldRun(settings with { Destination = Path.Combine(Path.GetTempPath(), "second") }, state, day));
+    Assert(DailyGate.ShouldRun(settings with { Connection = profile with { Host = "other.invalid" } }, state, day));
+    Assert(DailyGate.ShouldRun(settings, state with { Scope = null }, day));
     return Task.CompletedTask;
 });
 
@@ -62,25 +68,25 @@ await Test("checksum mismatch is never published", async () =>
 {
     using var f = new Fixture(); f.Add("20261028T034500Z");
     f.Remote.Files["/backups/20261028T034500Z/data.dump.age"][0] ^= 1;
-    await Throws<InvalidDataException>(() => f.Engine().SyncAsync("/backups", f.Destination));
+    await Throws<BatchSyncException>(() => f.Engine().SyncAsync("/backups", f.Destination));
     Assert(DownloadEngine.History(f.Destination).Count == 0);
 });
 await Test("unsafe manifest filename is rejected", async () =>
 {
     using var f = new Fixture(); var m = f.Add("20261028T034500Z");
     f.SetManifest(m with { Artifacts = [m.Artifacts[0] with { Name = "../escape.age" }] });
-    await Throws<InvalidDataException>(() => f.Engine().SyncAsync("/backups", f.Destination));
+    await Throws<BatchSyncException>(() => f.Engine().SyncAsync("/backups", f.Destination));
 });
 await Test("case-insensitive filename collision is rejected", async () =>
 {
     using var f = new Fixture(); var m = f.Add("20261028T034500Z");
     f.SetManifest(m with { Artifacts = [m.Artifacts[0], m.Artifacts[0] with { Name = "DATA.dump.age" }] });
-    await Throws<InvalidDataException>(() => f.Engine().SyncAsync("/backups", f.Destination));
+    await Throws<BatchSyncException>(() => f.Engine().SyncAsync("/backups", f.Destination));
 });
 await Test("symbolic remote files are rejected", async () =>
 {
     using var f = new Fixture(); f.Add("20261028T034500Z"); f.Remote.LinkData = true;
-    await Throws<InvalidDataException>(() => f.Engine().SyncAsync("/backups", f.Destination));
+    await Throws<BatchSyncException>(() => f.Engine().SyncAsync("/backups", f.Destination));
 });
 await Test("insufficient disk space preserves existing data", async () =>
 {
@@ -100,14 +106,14 @@ await Test("changed identity cannot reuse a partial transfer", async () =>
     using var f = new Fixture(); f.Add("20261028T034500Z", new byte[400_000]); f.Remote.FailAfterBytes = 128 * 1024;
     await Throws<IOException>(() => f.Engine().SyncAsync("/backups", f.Destination));
     f.Remote.FailAfterBytes = null; f.Add("20261028T034500Z", Encoding.UTF8.GetBytes("different backup"));
-    await Throws<InvalidDataException>(() => f.Engine().SyncAsync("/backups", f.Destination));
+    await Throws<BatchSyncException>(() => f.Engine().SyncAsync("/backups", f.Destination));
 });
 await Test("local corruption is reported without overwriting verified history", async () =>
 {
     using var f = new Fixture(); f.Add("20261028T034500Z"); await f.Engine().SyncAsync("/backups", f.Destination);
     var path = Path.Combine(f.Destination, "20261028T034500Z", "data.dump.age");
     File.WriteAllText(path, "corrupt");
-    await Throws<InvalidDataException>(() => f.Engine().SyncAsync("/backups", f.Destination));
+    await Throws<BatchSyncException>(() => f.Engine().SyncAsync("/backups", f.Destination));
     Assert(File.ReadAllText(path) == "corrupt");
 });
 await Test("empty server is not a successful backup", async () =>
@@ -118,14 +124,14 @@ await Test("empty server is not a successful backup", async () =>
 await Test("unsupported schema is rejected", async () =>
 {
     using var f = new Fixture(); var m = f.Add("20261028T034500Z"); f.SetManifest(m with { SchemaVersion = 2 });
-    await Throws<InvalidDataException>(() => f.Engine().SyncAsync("/backups", f.Destination));
+    await Throws<BatchSyncException>(() => f.Engine().SyncAsync("/backups", f.Destination));
 });
 await Test("server rotation during transfer cannot publish a partial batch", async () =>
 {
     using var f = new Fixture(); f.Add("20261028T034500Z");
     bool rotated = false;
     var engine = new DownloadEngine(f.Remote, p => { if (p.Status == "Downloading" && !rotated) { rotated = true; f.Remote.Files.Remove("/backups/20261028T034500Z/manifest.json"); } });
-    await Throws<FileNotFoundException>(() => engine.SyncAsync("/backups", f.Destination));
+    await Throws<BatchSyncException>(() => engine.SyncAsync("/backups", f.Destination));
     Assert(DownloadEngine.History(f.Destination).Count == 0);
 });
 await Test("destination symbolic links are rejected", async () =>
@@ -135,6 +141,43 @@ await Test("destination symbolic links are rejected", async () =>
     var target = Path.Combine(f.Root, "elsewhere"); Directory.CreateDirectory(target);
     var link = Path.Combine(f.Root, "link"); Directory.CreateSymbolicLink(link, target);
     await Throws<InvalidDataException>(() => f.Engine().SyncAsync("/backups", link));
+});
+await Test("corrupt older history cannot block newer backups", async () =>
+{
+    using var f = new Fixture(); f.Add("20261027T034500Z");
+    await f.Engine().SyncAsync("/backups", f.Destination);
+    var damaged = Path.Combine(f.Destination, "20261027T034500Z", "data.dump.age");
+    File.WriteAllText(damaged, "preserve this damaged copy");
+    f.Add("20261028T034500Z"); f.Add("20261029T034500Z");
+    var events = new List<string>();
+    try
+    {
+        await new DownloadEngine(f.Remote, log: (name, _) => events.Add(name)).SyncAsync("/backups", f.Destination);
+        throw new Exception("Partial failure must not report total success");
+    }
+    catch (BatchSyncException error) { Assert(error.Failures.Count == 1 && error.Failures[0].BatchId == "20261027T034500Z"); }
+    Assert(File.ReadAllText(damaged) == "preserve this damaged copy");
+    Assert(Directory.Exists(Path.Combine(f.Destination, "20261028T034500Z")));
+    Assert(Directory.Exists(Path.Combine(f.Destination, "20261029T034500Z")));
+    Assert(events.Contains("batch_failed") && events.Count(e => e == "batch_verified") == 2);
+});
+await Test("a corrupt remote batch does not block later downloads", async () =>
+{
+    using var f = new Fixture(); f.Add("20261027T034500Z"); f.Add("20261028T034500Z");
+    f.Remote.Files["/backups/20261027T034500Z/data.dump.age"][0] ^= 1;
+    await Throws<BatchSyncException>(() => f.Engine().SyncAsync("/backups", f.Destination));
+    Assert(!Directory.Exists(Path.Combine(f.Destination, "20261027T034500Z")));
+    Assert(Directory.Exists(Path.Combine(f.Destination, "20261028T034500Z")));
+});
+await Test("failed atomic identity write leaves no final or temporary file", async () =>
+{
+    using var f = new Fixture(); var key = Path.Combine(f.Root, "identity.dpapi");
+    await Throws<IOException>(() => Task.Run(() => Format.AtomicWriteFile(key, stream =>
+    { stream.Write(new byte[] { 1, 2, 3 }); throw new IOException("Injected write failure"); }, overwrite: false)));
+    Assert(!File.Exists(key) && !Directory.EnumerateFiles(f.Root, "*.tmp").Any());
+    Format.AtomicWriteFile(key, stream => stream.Write(new byte[] { 4, 5, 6 }), overwrite: false);
+    await Throws<IOException>(() => Task.Run(() => Format.AtomicWriteFile(key, stream => stream.WriteByte(7), overwrite: false)));
+    Assert(File.ReadAllBytes(key).SequenceEqual(new byte[] { 4, 5, 6 }));
 });
 Console.WriteLine($"{passed} transfer tests passed.");
 

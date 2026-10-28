@@ -50,7 +50,7 @@
           <TextBlock Text="3. Register this PC's public key on your server" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,8"/>
           <TextBlock Text="The private key stays on this PC, protected for your Windows account. Register only the public key below through your administrator terminal." TextWrapping="Wrap" Foreground="#65738A"/>
           <TextBox x:Name="PublicKeyBox" IsReadOnly="True" TextWrapping="Wrap" Height="90" VerticalScrollBarVisibility="Auto"/>
-          <WrapPanel><Button Content="Copy public key" Click="CopyPublicKey"/><Button Content="Save public key file" Click="SavePublicKey"/></WrapPanel>
+          <WrapPanel><Button Content="Copy public key" Click="CopyPublicKey"/><Button Content="Save public key file" Click="SavePublicKey"/><Button Content="Repair SSH identity" Click="RepairIdentity"/></WrapPanel>
           <TextBlock Text="4. Choose where to keep encrypted backups" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,8"/>
           <TextBox x:Name="DestinationBox"/><Button Content="Browse folder" HorizontalAlignment="Left" Click="BrowseFolder"/>
           <CheckBox x:Name="AutomaticBox" Content="Download automatically after sign-in and daily at 10:00" Margin="0,12,0,12"/>

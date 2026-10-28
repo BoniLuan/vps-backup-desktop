@@ -47,3 +47,9 @@ Background execution: `BackupDesk.exe --sync --automatic`; manual execution:
 `BackupDesk.exe --sync`. Exit codes: `0` success/disabled/already completed/busy, `1` failure,
 `2` user cancellation. The current user's named pipe accepts only the `cancel` command;
 status is read from atomically replaced local progress JSON. Neither is a network API.
+
+Per-batch errors are collected and logged while later batches continue. A partial
+failure returns exit code `1` and does not record a new daily success. Completed
+local batches, including damaged copies, are never overwritten. Private sync state
+includes a scope hash of the connection and normalized destination; legacy unscoped
+state cannot skip a run. State from another scope is not displayed as current status.

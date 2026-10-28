@@ -22,7 +22,7 @@ public partial class MainWindow : Window
         settings = Local.Settings();
         DestinationBox.Text = settings.Destination;
         AutomaticBox.IsChecked = settings.Automatic;
-        PublicKeyBox.Text = Local.PublicKey();
+        ShowPublicKey();
         ShowConnection();
         if (settings.Connection is null) Tabs.SelectedIndex = 3;
         timer.Tick += (_, _) => { RefreshProgress(); if (++ticks % 10 == 0) RefreshHistory(); };
@@ -36,8 +36,13 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (!File.Exists(Local.ProgressPath)) return;
-            var p = Format.Read<ProgressState>(Local.ProgressPath);
+            var p = Local.CurrentProgress();
+            if (p is null)
+            {
+                Activity.Text = TransferStatus.Text = "Ready to download for the selected connection and folder.";
+                TransferDetail.Text = ""; OverviewProgress.Value = TransferProgress.Value = 0;
+                return;
+            }
             Activity.Text = p.Status; TransferStatus.Text = p.Status;
             var percent = p.Total > 0 ? 100d * p.Bytes / p.Total : p.Status == "All available backups verified" ? 100 : 0;
             OverviewProgress.Value = percent; TransferProgress.Value = percent;
@@ -101,16 +106,36 @@ public partial class MainWindow : Window
             });
             if (newest is null) throw new InvalidDataException("Connected, but no completed backups are available.");
             var utc = DateTime.ParseExact(newest.Name, "yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
-            var state = Local.State() with { NewestRemoteUtc = new DateTimeOffset(utc) }; Format.AtomicWrite(Local.StatePath, state);
+            var state = Local.State() with { NewestRemoteUtc = new DateTimeOffset(utc), Scope = SyncIdentity.For(settings) }; Format.AtomicWrite(Local.StatePath, state);
             Local.Log("connection_test_succeeded"); RefreshHistory();
             MessageBox.Show("Read-only SFTP connection and trusted server fingerprint verified.", "Connection successful");
         }
         catch (Exception error) { Local.Log("connection_test_failed", new { type = error.GetType().Name }); MessageBox.Show(Local.SafeError(error), "Connection failed"); }
         finally { testing = false; }
     }
-    private void CopyPublicKey(object sender, RoutedEventArgs e) => Clipboard.SetText(PublicKeyBox.Text);
+    private void ShowPublicKey()
+    {
+        try { PublicKeyBox.Text = Local.PublicKey(); }
+        catch (Exception error) when (error is CryptographicException or IOException)
+        {
+            PublicKeyBox.Text = "SSH identity unavailable. Use Repair SSH identity below. Existing key material is preserved.";
+            Local.Log("identity_unavailable", new { errorType = error.GetType().Name });
+        }
+    }
+    private void RepairIdentity(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show("Preserve the existing identity and create a replacement? You must register the new public key on the server. Existing backups are not changed.", "Repair SSH identity", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        PublicKeyBox.Text = Local.RepairIdentity();
+        Local.Log("identity_replaced");
+    }
+    private void RequirePublicKey()
+    {
+        if (!PublicKeyBox.Text.StartsWith("ssh-rsa ")) throw new UserActionException("Repair the SSH identity before copying or saving a public key.");
+    }
+    private void CopyPublicKey(object sender, RoutedEventArgs e) { RequirePublicKey(); Clipboard.SetText(PublicKeyBox.Text); }
     private void SavePublicKey(object sender, RoutedEventArgs e)
     {
+        RequirePublicKey();
         var dialog = new SaveFileDialog { FileName = "backupdesk-client.pub", Filter = "SSH public key (*.pub)|*.pub" };
         if (dialog.ShowDialog() == true) File.WriteAllText(dialog.FileName, PublicKeyBox.Text + "\n");
     }
