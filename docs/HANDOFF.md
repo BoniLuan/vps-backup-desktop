@@ -9,7 +9,12 @@ integration is ready in `boniluan/ops/vps`, with its deployment checklist and sc
 
 Validated: 21 core transfer tests; 26 server tests including encrypted synthetic
 restore and age truncation rejection; Windows test project compilation and Windows
-x64 self-contained publication. The package was checked for ZIP integrity and
+x64 self-contained publication. [GitHub CI run 49440076344](https://github.com/BoniLuan/vps-backup-desktop/actions/runs/49440076344)
+passed on application revision `a2aaf5d`, executing the Windows-specific DPAPI,
+identity repair, SSH key parsing, task XML, state and logging checks. It uploaded
+`BackupDesk-win-x64`, containing the application ZIP and its checksum. The initial
+Windows restore failure was corrected by removing an unnecessary explicit DPAPI
+package reference; the Windows desktop runtime already supplies that assembly. The package was checked for ZIP integrity and
 accidental keys/profiles. These facts do not establish Windows runtime acceptance.
 
 Production still runs the previous server execution copies. DealWatch's daily local

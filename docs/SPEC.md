@@ -55,9 +55,12 @@ for retry. Background jobs exit when finished. The UI can show progress and canc
 ## Acceptance and current implementation status
 
 As of December 15, 2026: 21 transfer tests pass on Linux; the Windows test project
-and self-contained app compile without warnings/errors. Windows UI execution,
-DPAPI execution, actual task registration/sign-in, PC enrollment and the first
-off-host download have not been established on the owner's PC. Use
+and self-contained app compile without warnings/errors. [GitHub CI](https://github.com/BoniLuan/vps-backup-desktop/actions/runs/49440076344)
+passed both Linux and Windows jobs for application revision `a2aaf5d`. Windows CI
+executed DPAPI/key repair, SSH key parsing, task XML, settings/state and logging
+checks and produced the downloadable x64 artifact. Windows UI execution, actual
+task registration/sign-in, PC enrollment and the first off-host download have not
+been established on the owner's PC. Use
 [the acceptance checklist](ACCEPTANCE.md), [installation guide](INSTALL-WINDOWS.md)
 and [handoff](HANDOFF.md).
 

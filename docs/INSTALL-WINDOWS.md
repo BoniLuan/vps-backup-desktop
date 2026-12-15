@@ -49,3 +49,10 @@ alone does not establish a release.
 Follow [Windows acceptance](ACCEPTANCE.md) for interruption, cancellation, profile
 changes, damaged history and identity repair. The prepared DealWatch integration
 must be deployed and verified separately before expecting that project in batches.
+
+
+The first successful Linux/Windows build is
+[run 49440076344](https://github.com/BoniLuan/vps-backup-desktop/actions/runs/49440076344)
+for application revision `a2aaf5d`. Its artifact is available while GitHub retains
+it (the workflow requests seven days). The administrator SCP option above remains
+available independently of artifact expiry. No tagged release has been created.
