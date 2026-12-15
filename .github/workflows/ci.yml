@@ -24,7 +24,19 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - run: dotnet restore tests/BackupDesk.WindowsTests/BackupDesk.WindowsTests.csproj --locked-mode
+      - name: Restore locked Windows dependencies
+        shell: pwsh
+        run: |
+          $output = & dotnet restore tests/BackupDesk.WindowsTests/BackupDesk.WindowsTests.csproj --locked-mode 2>&1
+          $restoreExit = $LASTEXITCODE
+          foreach ($line in $output) {
+            Write-Output "$line"
+            if ("$line" -match ': error ') {
+              $message = "$line".Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+              Write-Output "::error::$message"
+            }
+          }
+          exit $restoreExit
       - run: dotnet run --project tests/BackupDesk.WindowsTests/BackupDesk.WindowsTests.csproj --no-restore -c Release
       - run: dotnet publish src/BackupDesk.App/BackupDesk.App.csproj -c Release -r win-x64 --self-contained true -o artifacts/win-x64
       - run: python scripts/package.py artifacts/win-x64 artifacts/BackupDesk-win-x64.zip
