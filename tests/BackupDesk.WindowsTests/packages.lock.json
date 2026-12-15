@@ -29,16 +29,10 @@
           "Microsoft.Extensions.Logging.Abstractions": "8.0.3"
         }
       },
-      "System.Security.Cryptography.ProtectedData": {
-        "type": "Transitive",
-        "resolved": "10.0.14",
-        "contentHash": "UuaBUHgmtc9h6CMxaQqFDDJxkS5JVy7XEB+DbtCvD68GFcVM9/AccuNwFpARx8nwCnvjaxzoOBjG3gPz32P1Eg=="
-      },
       "BackupDesk": {
         "type": "Project",
         "dependencies": {
-          "BackupDesk.Core": "[1.0.0, )",
-          "System.Security.Cryptography.ProtectedData": "[10.0.14, )"
+          "BackupDesk.Core": "[1.0.0, )"
         }
       },
       "backupdesk.core": {
