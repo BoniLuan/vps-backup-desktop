@@ -93,7 +93,8 @@ public partial class MainWindow : Window
         testing = true;
         try
         {
-            var profile = settings.Connection;
+            var observedSettings = settings;
+            var profile = observedSettings.Connection!;
             var newest = await Task.Run(() =>
             {
                 var key = Local.ReadKey();
@@ -104,9 +105,10 @@ public partial class MainWindow : Window
                 }
                 finally { CryptographicOperations.ZeroMemory(key); }
             });
+            if (SyncIdentity.For(settings) != SyncIdentity.For(observedSettings)) return;
             if (newest is null) throw new InvalidDataException("Connected, but no completed backups are available.");
             var utc = DateTime.ParseExact(newest.Name, "yyyyMMdd'T'HHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
-            var state = Local.State() with { NewestRemoteUtc = new DateTimeOffset(utc), Scope = SyncIdentity.For(settings) }; Format.AtomicWrite(Local.StatePath, state);
+            var state = Local.State().Observe(observedSettings, new DateTimeOffset(utc)); Format.AtomicWrite(Local.StatePath, state);
             Local.Log("connection_test_succeeded"); RefreshHistory();
             MessageBox.Show("Read-only SFTP connection and trusted server fingerprint verified.", "Connection successful");
         }

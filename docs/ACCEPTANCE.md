@@ -28,4 +28,15 @@ DPAPI, task registration or end-user sign-in behaviour.
     damaged identity file. The dashboard must still open. Confirm repair preserves
     the damaged bytes and requires registering a new public key before connecting.
 
+12. In a disposable folder, replace an older completed or partial manifest's artifact
+    list with null. A newer batch must still download and the malformed copy must
+    remain untouched. The run must report failure and stay eligible for retry.
+13. During a connection test, import a different profile or change the destination.
+    The previous test must not set the new selection's freshness or success state.
+14. With an older damaged batch and a new remote batch, verify remote freshness
+    updates while the successful daily-download date remains unchanged.
+15. After server-side DealWatch deployment, check that a new batch lists DealWatch
+    and includes its encrypted recovery artifact. Historical batches must retain
+    their original project coverage.
+
 Keep restoration/decryption and cross-application point-in-time recovery out of v1.

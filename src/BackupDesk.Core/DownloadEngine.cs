@@ -29,6 +29,12 @@ public sealed class DownloadEngine(IRemote remote, Action<ProgressState>? progre
         manifest.Validate(id);
         return manifest;
     }
+    private static Manifest ReadLocalManifest(string path, string id)
+    {
+        var manifest = Format.Read<Manifest>(path);
+        manifest.Validate(id);
+        return manifest;
+    }
     private static bool Verified(string path, Artifact a) => File.Exists(path) && new FileInfo(path).Length == a.Size && Format.HashFile(path).Equals(a.Sha256, StringComparison.OrdinalIgnoreCase);
 
     public async Task<SyncState> SyncAsync(string root, string destination, CancellationToken cancel = default)
@@ -57,7 +63,7 @@ public sealed class DownloadEngine(IRemote remote, Action<ProgressState>? progre
                 if (Directory.Exists(final))
                 {
                     var localManifest = Path.Combine(final, "manifest.json"); Format.NoLink(localManifest);
-                    if (!File.Exists(localManifest) || !batch.SameContent(Format.Read<Manifest>(localManifest))) throw new InvalidDataException("An existing batch conflicts with the server: " + item.Name);
+                    if (!File.Exists(localManifest) || !batch.SameContent(ReadLocalManifest(localManifest, item.Name))) throw new InvalidDataException("An existing batch conflicts with the server: " + item.Name);
                     foreach (var artifact in batch.Artifacts)
                     {
                         var localPath = Path.Combine(final, artifact.Name); Format.NoLink(localPath);
@@ -69,7 +75,7 @@ public sealed class DownloadEngine(IRemote remote, Action<ProgressState>? progre
                 }
                 Directory.CreateDirectory(stage);
                 var stageManifest = Path.Combine(stage, "manifest.json"); Format.NoLink(stageManifest);
-                if (File.Exists(stageManifest) && !batch.SameContent(Format.Read<Manifest>(stageManifest)))
+                if (File.Exists(stageManifest) && !batch.SameContent(ReadLocalManifest(stageManifest, item.Name)))
                     throw new InvalidDataException("The partial batch identity changed. Preserve it and choose another destination.");
                 Format.AtomicWrite(stageManifest, batch);
                 var available = freeSpace?.Invoke(destination) ?? new DriveInfo(Path.GetPathRoot(Path.GetFullPath(destination))!).AvailableFreeSpace;
@@ -138,7 +144,7 @@ public sealed class DownloadEngine(IRemote remote, Action<ProgressState>? progre
                 progress?.Invoke(new("Batch failed; continuing with remaining backups", item.Name, CompletedBatches: completed, TotalBatches: batches.Count));
             }
         }
-        if (failures.Count > 0) throw new BatchSyncException(failures);
+        if (failures.Count > 0) throw new BatchSyncException(failures, newest);
         return new(DateTimeOffset.UtcNow, DateTime.Now.ToString("yyyy-MM-dd"), newest);
     }
 

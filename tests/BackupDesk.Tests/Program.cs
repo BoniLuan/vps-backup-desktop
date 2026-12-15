@@ -179,6 +179,49 @@ await Test("failed atomic identity write leaves no final or temporary file", asy
     await Throws<IOException>(() => Task.Run(() => Format.AtomicWriteFile(key, stream => stream.WriteByte(7), overwrite: false)));
     Assert(File.ReadAllBytes(key).SequenceEqual(new byte[] { 4, 5, 6 }));
 });
+await Test("malformed completed and staged manifests cannot block newer batches", async () =>
+{
+    foreach (var staged in new[] { false, true })
+    foreach (var nullEntry in new[] { false, true })
+    {
+        using var f = new Fixture(); var old = f.Add("20261027T034500Z");
+        var directory = Path.Combine(f.Destination, (staged ? ".partial-" : "") + old.BatchId);
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "manifest.json");
+        Format.AtomicWrite(path, old with { Artifacts = nullEntry ? [null!] : null! });
+        var preserved = File.ReadAllBytes(path);
+        f.Add("20261028T034500Z");
+        await Throws<BatchSyncException>(() => f.Engine().SyncAsync("/backups", f.Destination));
+        Assert(File.ReadAllBytes(path).SequenceEqual(preserved));
+        Assert(Directory.Exists(Path.Combine(f.Destination, "20261028T034500Z")));
+    }
+});
+await Test("partial failures carry observed freshness without claiming daily success", async () =>
+{
+    using var f = new Fixture(); f.Add("20261027T034500Z");
+    f.Remote.Files["/backups/20261027T034500Z/data.dump.age"][0] ^= 1;
+    var newest = f.Add("20261028T034500Z");
+    var settings = new AppSettings(Destination: f.Destination, Automatic: true);
+    var prior = new SyncState(DateTimeOffset.UtcNow.AddDays(-1), "2000-01-01", Scope: SyncIdentity.For(settings));
+    try { await f.Engine().SyncAsync("/backups", f.Destination); throw new Exception("Expected partial failure"); }
+    catch (BatchSyncException error)
+    {
+        Assert(error.NewestRemoteUtc == newest.CapturedUtc);
+        var updated = prior.Observe(settings, error.NewestRemoteUtc!.Value);
+        Assert(updated.LastSuccessUtc == prior.LastSuccessUtc && updated.LastSuccessLocalDate == prior.LastSuccessLocalDate);
+        Assert(updated.NewestRemoteUtc == newest.CapturedUtc && DailyGate.ShouldRun(settings, updated, DateTime.Now));
+    }
+});
+await Test("observations are scoped to the captured profile and destination", () =>
+{
+    var a = new AppSettings(new(1, "a.invalid", 2277, "reader", "/backups", "SHA256:example"), "/tmp/a");
+    var b = a with { Connection = a.Connection! with { Host = "b.invalid" } };
+    var state = new SyncState(LastSuccessLocalDate: "2026-12-15", Scope: SyncIdentity.For(b));
+    var observedA = state.Observe(a, DateTimeOffset.UtcNow);
+    Assert(observedA.Scope == SyncIdentity.For(a) && observedA.Scope != SyncIdentity.For(b));
+    Assert(observedA.LastSuccessLocalDate is null);
+    return Task.CompletedTask;
+});
 Console.WriteLine($"{passed} transfer tests passed.");
 
 sealed class Fixture : IDisposable

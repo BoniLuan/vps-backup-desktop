@@ -38,10 +38,11 @@ public static class Program
         using var cancel = new CancellationTokenSource();
         var listener = ListenForCancel(cancel);
         string? scope = null;
+        AppSettings? settings = null;
         void Report(ProgressState value) => Local.Progress(value with { Scope = scope });
         try
         {
-            var settings = Local.Settings();
+            settings = Local.Settings();
             scope = SyncIdentity.For(settings);
             if (automatic && !DailyGate.ShouldRun(settings, Local.State(), DateTime.Now)) return 0;
             if (settings.Connection is null) throw new UserActionException("Import a connection profile first.");
@@ -62,6 +63,9 @@ public static class Program
         }
         catch (Exception error)
         {
+            if (error is BatchSyncException { NewestRemoteUtc: { } newest } && settings is not null
+                && SyncIdentity.For(Local.Settings()) == scope)
+                Format.AtomicWrite(Local.StatePath, Local.State().Observe(settings, newest));
             var message = Local.SafeError(error);
             Report(new(message));
             Local.Log(error is OperationCanceledException ? "sync_cancelled" : "sync_failed", new { errorType = error.GetType().Name, message });

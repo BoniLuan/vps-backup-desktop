@@ -53,3 +53,16 @@ failure returns exit code `1` and does not record a new daily success. Completed
 local batches, including damaged copies, are never overwritten. Private sync state
 includes a scope hash of the connection and normalized destination; legacy unscoped
 state cannot skip a run. State from another scope is not displayed as current status.
+
+
+Local and staged manifests must pass the same schema validation as remote manifests
+before content comparison. Aggregate batch failures carry the newest observed valid
+remote capture time; the app may persist that observation in the original scope
+without advancing the fully successful run/date. Connection tests capture their
+settings before awaiting network access and discard results if the scope changes.
+
+Project identifiers are data, not a client-side allowlist. The prepared server
+extension adds `dealwatch.tar.gz.age` with project `dealwatch` and category `data`;
+it bundles database, session, explicit secrets and media under one encrypted
+artifact. Protocol v1 and existing historical manifests stay unchanged. The client
+never interprets its contents. This extension's production deployment is pending.

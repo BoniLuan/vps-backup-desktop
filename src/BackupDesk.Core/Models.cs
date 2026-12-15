@@ -81,7 +81,15 @@ public sealed record ConnectionProfile(int SchemaVersion, string Host, int Port,
     }
 }
 public sealed record AppSettings(ConnectionProfile? Connection = null, string Destination = "", bool Automatic = false);
-public sealed record SyncState(DateTimeOffset? LastSuccessUtc = null, string? LastSuccessLocalDate = null, DateTimeOffset? NewestRemoteUtc = null, string? Scope = null);
+public sealed record SyncState(DateTimeOffset? LastSuccessUtc = null, string? LastSuccessLocalDate = null, DateTimeOffset? NewestRemoteUtc = null, string? Scope = null)
+{
+    public SyncState Observe(AppSettings observedSettings, DateTimeOffset newest)
+    {
+        var scope = SyncIdentity.For(observedSettings);
+        var current = Scope == scope ? this : new SyncState(Scope: scope);
+        return current with { NewestRemoteUtc = newest };
+    }
+}
 public static class SyncIdentity
 {
     public static string For(AppSettings settings)
@@ -99,8 +107,9 @@ public static class DailyGate
         && (state.Scope != SyncIdentity.For(settings) || state.LastSuccessLocalDate != localNow.ToString("yyyy-MM-dd"));
 }
 public sealed record BatchFailure(string BatchId, string Reason);
-public sealed class BatchSyncException(IReadOnlyList<BatchFailure> failures) : IOException($"{failures.Count} batch(es) failed verification or download. Other available batches were still processed. See diagnostic logs.")
+public sealed class BatchSyncException(IReadOnlyList<BatchFailure> failures, DateTimeOffset? newestRemoteUtc = null) : IOException($"{failures.Count} batch(es) failed verification or download. Other available batches were still processed. See diagnostic logs.")
 {
+    public DateTimeOffset? NewestRemoteUtc { get; } = newestRemoteUtc;
     public IReadOnlyList<BatchFailure> Failures { get; } = failures;
 }
 public sealed record ProgressState(string Status, string? Batch = null, string? File = null, long Bytes = 0, long Total = 0, double BytesPerSecond = 0,

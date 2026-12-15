@@ -7,7 +7,9 @@ its copies. No subscription, cloud account or incoming home-network port is need
 
 ## First connection
 
-1. Download the Windows x64 release ZIP and extract the entire `BackupDesk` folder.
+1. Download the Windows x64 application ZIP and extract the entire `BackupDesk` folder.
+   See [Windows download and installation](docs/INSTALL-WINDOWS.md) for the built package,
+   administrator SCP commands and GitHub artifact/release options.
 2. Run `BackupDesk.exe`, open Settings and choose **Install for this Windows user**.
    The installed copy opens from `%LOCALAPPDATA%\BackupDesk\App` and a Start menu shortcut is created.
 3. Import the server connection-profile JSON supplied through your trusted administrator
@@ -38,7 +40,9 @@ at any time to see progress or cancel it.
 No local backups are deleted automatically. Diagnostic logs rotate after 30 days.
 If an older batch is damaged, the app preserves it, logs the failure and continues
 downloading newer batches. The overall run stays unsuccessful so automatic retries
-remain eligible. Success dates are scoped to the connection and destination;
+remain eligible. Server freshness observed from valid manifests is retained even when
+some batches fail; this never marks a partial run as a successful daily download.
+Local and staged manifests are validated before reuse. Success dates are scoped to the connection and destination;
 changing either requires a new successful run.
 Disabling automation removes the named `BackupDesk Daily Download` task.
 Settings, DPAPI identity, progress and logs live under `%LOCALAPPDATA%\BackupDesk`;
@@ -89,3 +93,9 @@ never commit connection profiles, keys, real manifests, backup data or diagnosti
 See [the protocol](docs/PROTOCOL.md) and [Windows acceptance checklist](docs/ACCEPTANCE.md).
 Server-side tooling is maintained separately in
 [boniluan/ops/vps](https://github.com/BoniLuan/boniluan/tree/main/ops/vps).
+
+
+The [v1 specification](docs/SPEC.md) defines scope and acceptance. The
+[current handoff](docs/HANDOFF.md) separates implemented work from pending VPS
+rollout and Windows setup. DealWatch support is prepared server-side; do not assume
+it is in a batch until deployment and real-batch validation succeed.
